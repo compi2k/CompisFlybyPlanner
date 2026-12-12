@@ -1,0 +1,8 @@
+src/*/bin/
+src/*/obj/
+.vs/
+*.user
+*.suo
+*.pdb
+GameData/CompisFlybyPlanner/last_plan.cfg
+release/
