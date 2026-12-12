@@ -1,50 +1,66 @@
-# Compi's Flyby Planner (v1.0)
+<div align="center">
 
-An in-game gravity-assist & interplanetary mission planner for **Kerbal Space Program 1.12**, built specifically for **RSS / RO / RP-1 + MechJeb2 PVG** (and compatible with Stock KSP, OPM, and any Kopernicus solar system).
+# Compi's Flyby Planner
 
-> Built with **Google Antigravity**.
+**In-game multi-gravity-assist, launch-to-asymptote, and finite-SOI maneuver planner for Kerbal Space Program 1.12**
+
+![KSP 1.12.x](https://img.shields.io/badge/KSP-1.12.x-blue?style=flat-square)
+![RSS / RO / RP-1 & Stock](https://img.shields.io/badge/Systems-RSS%20%2F%20RP--1%20%2F%20Stock%20%2F%20OPM-orange?style=flat-square)
+![Dependencies: None](https://img.shields.io/badge/Dependencies-None-brightgreen?style=flat-square)
+![License: MIT](https://img.shields.io/badge/License-MIT-lightgrey?style=flat-square)
+
+*Built for **RSS / RO / RP-1 + MechJeb 2 PVG** — works out of the box on Stock KSP, OPM, and any Kopernicus solar system.*  
+*Created by **Compi** with **Google Antigravity**.*
+
+<br />
+
+<img width="100%" alt="Compi's Flyby Planner — Earth to Mars to Jupiter to Uranus (EMJU)" src="https://github.com/user-attachments/assets/261e9fe0-de51-4469-adea-008b3289f571" />
+
+</div>
+
+---
 
 ## Why I Made This
 
-After playing **KSP RSS/RO/RP-1** for years, gravity assists and multi-planet flybys were always one of the most frustrating parts of the game — not because the orbital mechanics are impossible, but because of the gap between what existing tools calculate and what you actually need to fly a rocket in KSP:
+After playing **KSP RSS/RO/RP-1** for years, multi-planet flybys and gravity assists were always one of the most painful parts of the game — not because the physics is unsolvable, but because existing tools leave a huge gap between a theoretical transfer and actually flying a rocket:
 
-* **Online flyby calculators stop halfway**: They tell you *roughly when* to depart, but they don't tell you **which launch site** to use, **what exact time of day** to launch, or **which inclination and LAN** to target around RSS's 23.44°-tilted Earth.
-* **No help building the actual maneuver**: Rockets take different amounts of time to reach orbit (7–14 minutes) and end up in slightly different parking orbits. Existing tools don't adapt to the orbit your rocket *actually* reached or drop a ready-to-fly maneuver node in-game.
-* **Huge SOIs vs. tiny SOIs in map view**: Around massive bodies like Jupiter, you can eyeball an encounter across a span of weeks, yet only a tiny slice of that actually flings you to the next planet. Around small bodies like Mercury or Mars, the SOI is so tiny that dragging maneuver handles blindly in map view gives no encounter at all.
-* **Heavy external suites**: Tools like KSPTOT are incredibly capable, but require external apps, MATLAB Runtime, config exports, and a steep learning curve instead of a clean in-game workflow.
+* **Online calculators stop halfway** — They tell you *roughly when* to leave, but not **which launch site** to use, **what exact time of day** to launch, or **which inclination and LAN** to target around RSS's 23.44°-tilted Earth.
+* **No help building the real maneuver** — Real rockets take anywhere from 7 to 14 minutes to reach orbit and end up in slightly different parking orbits. Calculators don't adapt to the orbit your rocket *actually* reached or drop a flyable maneuver node in-game.
+* **Huge SOIs vs. tiny SOIs** — Around giants like Jupiter, you can eyeball an encounter across a span of weeks, yet only a razor-thin slice actually slingshots you to the next planet. Around small bodies like Mercury or Mars, the SOI is so tiny that dragging handles blindly in map view gives zero feedback.
+* **Heavy external suites** — Tools like KSPTOT are very powerful, but require external desktop apps, MATLAB Runtime, config exports, and a steep learning curve rather than a fast in-game workflow.
 
-Knowing firsthand what KSP and existing mods were missing, I built **Compi's Flyby Planner** with Antigravity to close the entire loop directly inside the game: **auto-discover ballistic flybys → pick launch site, time, inclination & LAN (sent straight to MechJeb PVG) → compute the ejection node from your live LEO orbit → fine-tune with finite-SOI deep-space MCCs.**
+Knowing firsthand what KSP and existing mods were missing, I built **Compi's Flyby Planner** with **Google Antigravity** to close the entire loop inside KSP:
 
-## Features
+> **Auto-discover ballistic flybys → Launch into the exact plane (1-click MechJeb PVG sync) → Compute the ejection node from your real LEO orbit → Thread each flyby SOI with 1-click deep-space MCCs.**
 
-1. **Auto-Find Ballistic Flybys & Manual Multi-Flyby Search (Tab 1)**
-   * Pick an **Origin** and **Target** (e.g., `Earth -> Pluto`, `Earth -> Uranus`, `Earth -> Mercury`, `Kerbin -> Jool`) and click **`Auto-Find Best Flybys`** — evaluates 1–3 flyby gravity-assist routes in parallel alongside the Direct baseline and ranks them by total $\Delta v$, $\Delta v$ saved, and ballistic cleanliness (`0 m/s` unpowered flybys).
-   * Interactive **clickable Porkchop Plot** (click anywhere to slide departure date / TOF to fit your RP-1 rollout schedule) + top-down **Trajectory Map**.
-   * **Multiple Saved Mission Bookmarks**: Save, name, and switch between multiple concurrent probe plans per savegame (`saves/<Save>/compis_flyby_planner.cfg` + `persistent.sfs`), surviving every scene switch and KCT/KRASH simulation.
-2. **Launch Site Ranking, Launch Clock & MechJeb PVG Alignment (Tab 2)**
-   * Solves Earth's 23.44° axial tilt and reads your active `KSCSwitcher` / RP-1 launch sites automatically.
-   * Ranks launch sites and daily windows by rotation boost and short boiloff-friendly LEO coast time.
-   * Exact **Launch UT** (calibrated directly to KSP's inertial `Planetarium.Zup` frame), **Target Inclination**, **Target LAN**, **Launch Azimuth**, one-click **Warp to Launch**, and one-click **Send Inc & LAN to MechJeb PVG**.
-3. **Live-Orbit LEO Ejection & Moon SOI Check (Tab 3)**
-   * Reads your vessel's *actual* parking orbit after SECO — absorbing ascent duration differences, slight eccentricity, or small plane errors.
-   * Refines the burn through KSP's **finite-SOI patched conics** (including 2-stage targeting through huge SOIs like Jupiter) and drops the **Maneuver Node** directly in KSP with one click (no Precise Node needed).
-   * Automatically warns if your escape hyperbola clips the **Moon's SOI** and provides a 1-click **`Shift +1 Orbit (Avoid Moon)`** button.
-4. **Live Deep-Space MCC Through Flyby SOIs (Tab 4)**
-   * Auto-detects your active transfer leg in heliocentric space and computes a small 3D Mid-Course Correction that threads the flyby planet's finite SOI straight into the next planet.
+---
+
+## What It Does
+
+| Tab | What You Get |
+| :--- | :--- |
+| **1. Mission Search** | **Auto-Find Best Flybys** (1–3 gravity assists ranked in parallel vs. Direct, with **Ballistic Only** 0 m/s flyby mode & **Max TOF** cap), manual sequence builder, optional DSMs, **clickable Porkchop Plot**, top-down **Trajectory Map**, and **Saved Mission Bookmarks** across scenes & KCT simulations. |
+| **2. Launch & PVG** | Automatically reads your **KSCSwitcher / RP-1** launch sites, ranks pads & daily windows by Earth-rotation bonus and short boiloff-friendly LEO coast time, and gives exact **Launch UT**, **Target Inclination**, **Target LAN**, **Launch Azimuth**, **Warp to Launch**, and **1-click Send Inc & LAN to MechJeb PVG**. |
+| **3. LEO Ejection** | Reads your vessel's **actual live parking orbit** after SECO (absorbing ascent duration, eccentricity, and minor plane errors), refines the burn through KSP's **finite-SOI patched conics**, warns if you clip the **Moon's SOI** (with a 1-click **Shift +1 Orbit** dodge), and creates the **Maneuver Node** directly in KSP. |
+| **4. Live MCC** | Auto-detects your active interplanetary leg in solar orbit and computes a small 3D **Mid-Course Correction** directly through the flyby planet's finite SOI (and gravity-focused capture periapsis on final arrival), dropping the MCC node in one click. |
+
+---
 
 ## Dependencies & Compatibility
 
-* **Required Dependencies**: **None!** Zero external mod or runtime dependencies (no MATLAB Runtime, no ClickThroughBlocker, no ToolbarControl, no Precise Node required).
-* **KSP Version**: KSP **1.12.x** (tested on 1.12.5).
+* **Required Dependencies**: **None.** Zero external mods or runtimes required (no MATLAB Runtime, no Precise Node, no ClickThroughBlocker, no ToolbarControl).
+* **KSP Version**: **1.12.x** (tested on 1.12.5).
 * **Physics**: Built for **standard KSP patched conics** (RSS, RO, RP-1, Stock KSP, OPM, JNSQ, or any Kopernicus planet pack). *Not intended for Principia N-body trajectories.*
-* **Optional Integrations** (auto-detected at runtime — never required):
-  * **MechJeb 2 (PVG)**: Enables one-click **Send Inc & LAN to MechJeb PVG** on the launchpad.
-  * **KSCSwitcher / RP-1 / RSS**: Automatically loads all configured Earth launch sites (Cape Canaveral, Kourou, Baikonur, Vandenberg, etc.) and uses the 1951-01-01 UTC calendar.
+* **Optional Integrations** *(auto-detected at runtime — never required)*:
+  * **MechJeb 2 (PVG)** — Enables one-click **Send Inc & LAN to MechJeb PVG** on the launchpad.
+  * **KSCSwitcher / RSS / RP-1** — Automatically loads your configured Earth launch sites (Cape Canaveral, Kourou, Baikonur, Vandenberg, etc.) and formats dates using the 1951-01-01 UTC calendar.
+
+---
 
 ## Installation
 
-1. If upgrading from an earlier prototype, **delete** any old `GameData\FlybyPlanner` folder first.
-2. Copy `GameData\CompisFlybyPlanner` into your KSP `GameData` directory:
+1. Download the latest `CompisFlybyPlanner-vX.Y.Z.zip` from the [**Releases**](../../releases) page (or install via **CKAN**).
+2. Extract `GameData\CompisFlybyPlanner` into your KSP `GameData` folder:
 
 ```text
 <Your KSP Folder>\GameData\CompisFlybyPlanner\
@@ -55,21 +71,32 @@ Knowing firsthand what KSP and existing mods were missing, I built **Compi's Fly
     └── CompisFlybyPlanner.dll
 ```
 
-Open in-game via the green slingshot **toolbar button** or press **`Alt + F`** in Space Center, Tracking Station, VAB/SPH, or Flight.
+3. Open in-game via the green slingshot **toolbar icon** or press **`Alt + F`** in the Space Center, Tracking Station, VAB/SPH, or Flight.
 
-## Recommended RSS / RP-1 + MechJeb PVG Workflow
+---
 
-1. **Plan (Tab 1)**: Pick Origin & Target, set `Max TOF`, enable `Ballistic Only`, and click **Auto-Find Best Flybys** (or build a custom sequence). Click **Bookmark** to save it.
-2. **Launch (Tab 2)**: On the pad (or in KCT simulation), pick your site/window, click **Send Inc & LAN to MechJeb PVG**, then use **Warp to Launch** or MechJeb's **Launch to LAN** button.
-3. **Eject from LEO (Tab 3)**: After SECO, click **Compute Exact Ejection from Live LEO Orbit** (shift +1 orbit if Moon warning appears), then **Create Maneuver Node in KSP**.
-4. **Fine-Tune (Tab 4)**: After exiting Earth's SOI (and after each intermediate flyby), open Tab 4, click **Compute MCC Through Finite-SOI Gravity Assist**, and click **Create MCC Maneuver Node**.
+## Quick Flight Guide (RSS / RP-1 + MechJeb PVG)
+
+1. **Plan (`Tab 1`)**: Pick your **Origin** and **Target** (e.g., `Earth` → `Uranus` or `Pluto`), set `Max TOF`, keep **Ballistic Only** checked, and click **Auto-Find Best Flybys**. Click **Bookmark** to save the mission to your savegame.
+2. **Launch (`Tab 2`)**: On the pad (or in a KCT simulation), pick your launch site/window, click **Send Inc & LAN to MechJeb PVG**, then use **Warp to Launch** or MechJeb's **Launch to LAN**.
+3. **Eject (`Tab 3`)**: Once in LEO after SECO, click **Compute Exact Ejection from Live LEO Orbit** (use **Shift +1 Orbit** if a Moon SOI warning appears), then click **Create Maneuver Node in KSP**.
+4. **Fine-Tune (`Tab 4`)**: After leaving Earth's SOI (and after each intermediate flyby), open **Tab 4**, click **Compute MCC Through Finite-SOI Gravity Assist**, and click **Create MCC Maneuver Node**.
+
+---
 
 ## Building From Source
 
+Requires Visual Studio 2022 / MSBuild (.NET Framework 4.7.1 targeting pack) and a KSP 1.12 installation:
+
 ```powershell
-.\build.ps1
+# Build, run the 25-test RSS astrodynamics suite, and package GameData + release zip
+.\build.ps1 -PackageZip
 ```
+
+Pass `-KspManagedDir "D:\Path\To\KSP_x64_Data\Managed"` if KSP is installed in a custom directory.
+
+---
 
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+Released under the [MIT License](LICENSE) — Copyright (c) 2026 Compi.
