@@ -336,30 +336,47 @@ namespace FlybyPlanner.Core.Solvers
                 nominalArrivals.Add(plan.Legs[i].ArrivalUt);
             }
 
-            // Target aim point at first arrival body:
-            // If this is a flyby body, aim for the exact B-plane offset vector so the post-flyby trajectory hits body #2!
-            // If this is the final arrival body, aim for a safe periapsis offset instead of dead-center impact.
+            // Target aim point at first arrival body — OR at the planned Leg 1 DSM point if Leg 1 uses a DSM!
+            // (Critical for Juno-style dV-EGA trajectories so LEO ejection targets the exact pre-DSM ellipse
+            // instead of trying to hit Earth without the aphelion DSM!)
+            TransferLegInfo leg0 = plan.Legs[0];
+            bool firstLegHasDsm = leg0.HasDsm && leg0.DsmMagnitude > 1.0 && leg0.DsmUt > leg0.DepartureUt + 3600.0;
+
             BodyData firstTarget = bodies[targetsAfterOrigin[0]];
-            double firstNomArrUt = nominalArrivals[0];
-            Vec3 targetBOffset = Vec3.Zero;
-            if (plan.Flybys.Count > 0 && plan.Flybys[0].BodyName == firstTarget.Name)
+            double firstAimUt = firstLegHasDsm ? leg0.DsmUt : nominalArrivals[0];
+            Vec3 firstAimWorldPos;
+
+            if (firstLegHasDsm)
             {
-                targetBOffset = plan.Flybys[0].BPlaneVector;
+                StateVector dsmTargetState = OrbitMath.Propagate(leg0.DeparturePos, leg0.DepartureVel, star.Mu, leg0.DsmUt - leg0.DepartureUt);
+                firstAimWorldPos = dsmTargetState.Position;
             }
             else
             {
-                double desiredRp = firstTarget.Radius + System.Math.Max(firstTarget.SafePeriapsisAltitude, plan.TargetCapturePeriapsisMeters);
-                StateVector tAtArr = firstTarget.GetStateAtUt(firstNomArrUt, star.Mu);
-                Vec3 vInfApprox = plan.Legs[0].ArrivalVel - tAtArr.Velocity;
-                double vInfMag = System.Math.Max(1.0, vInfApprox.Magnitude);
-                double safeB = desiredRp * System.Math.Sqrt(1.0 + (2.0 * firstTarget.Mu) / (desiredRp * vInfMag * vInfMag));
-                Vec3 sHat = vInfApprox.Normalized;
-                Vec3 bDir = Vec3.Cross(sHat, Vec3.UnitZ);
-                if (bDir.Magnitude < 1e-6) bDir = Vec3.UnitX;
-                targetBOffset = bDir.Normalized * safeB;
+                Vec3 targetBOffset;
+                if (plan.Flybys.Count > 0 && plan.Flybys[0].BodyName == firstTarget.Name)
+                {
+                    targetBOffset = plan.Flybys[0].BPlaneVector;
+                }
+                else
+                {
+                    double desiredPeAlt = (plan.ArrivalMode == ArrivalMode.Reentry && firstTarget.HasAtmosphere)
+                        ? OrbitMath.Clamp(plan.TargetCapturePeriapsisMeters, 15000.0, firstTarget.AtmosphereDepth * 0.90)
+                        : System.Math.Max(firstTarget.SafePeriapsisAltitude, plan.TargetCapturePeriapsisMeters);
+                    double desiredRp = firstTarget.Radius + desiredPeAlt;
+                    StateVector tAtArr = firstTarget.GetStateAtUt(firstAimUt, star.Mu);
+                    Vec3 vInfApprox = leg0.ArrivalVel - tAtArr.Velocity;
+                    double vInfMag = System.Math.Max(1.0, vInfApprox.Magnitude);
+                    double safeB = desiredRp * System.Math.Sqrt(1.0 + (2.0 * firstTarget.Mu) / (desiredRp * vInfMag * vInfMag));
+                    Vec3 sHat = vInfApprox.Normalized;
+                    Vec3 bDir = Vec3.Cross(sHat, Vec3.UnitZ);
+                    if (bDir.Magnitude < 1e-6) bDir = Vec3.UnitX;
+                    targetBOffset = bDir.Normalized * safeB;
+                }
+                firstAimWorldPos = firstTarget.GetStateAtUt(firstAimUt, star.Mu).Position + targetBOffset;
             }
 
-            // Optimize 3 variables: (prograde, normal, radialOut) at fixed burnUt (plus slight burnUt adjustment in 4D!)
+            // Optimize 4 variables: (prograde, normal, radialOut, burnUt)
             double[] u = { initialGuess.Components.Prograde, initialGuess.Components.Normal, initialGuess.Components.RadialOut, initialGuess.Ut };
             double lambda = 1e-2;
 
@@ -371,18 +388,18 @@ namespace FlybyPlanner.Core.Solvers
                 Vec3 dvOrb = OrbitMath.KspNodeToOrbitalDeltaV(pre.Position, pre.Velocity, mc);
 
                 propOut = PropagateFromParkingOrbit(bodies, plan.ParentStarName, originName, parkingOrbit, bUt, dvOrb,
-                    new[] { firstTarget.Name }, new[] { firstNomArrUt });
+                    firstLegHasDsm ? (IList<string>)new string[0] : new[] { firstTarget.Name },
+                    firstLegHasDsm ? (IList<double>)new double[0] : new[] { firstAimUt });
 
                 if (!propOut.EscapedOrigin)
                 {
                     return new Vec3(1e12, 1e12, 1e12);
                 }
 
-                // Evaluate heliocentric position at firstNomArrUt vs (targetPos + targetBOffset)
+                // Evaluate heliocentric position at firstAimUt vs firstAimWorldPos
                 KeplerElements helio = OrbitMath.StateToElements(propOut.HelioExitPos, propOut.HelioExitVel, star.Mu, propOut.SoiExitUt);
-                StateVector scAtArr = OrbitMath.ElementsToState(helio, star.Mu, firstNomArrUt);
-                StateVector tgtAtArr = firstTarget.GetStateAtUt(firstNomArrUt, star.Mu);
-                return scAtArr.Position - (tgtAtArr.Position + targetBOffset);
+                StateVector scAtAim = OrbitMath.ElementsToState(helio, star.Mu, firstAimUt);
+                return scAtAim.Position - firstAimWorldPos;
             }
 
             PropagationOutcome curProp;
@@ -466,10 +483,33 @@ namespace FlybyPlanner.Core.Solvers
                 }
             }
 
-            // Now run full chain propagation through all targets!
+            // Now run full chain propagation (or DSM-point verification if Leg 1 has a planned DSM!)
             StateVector finalPre = OrbitMath.ElementsToState(parkingOrbit, origin.Mu, u[3]);
             var finalComp = new ManeuverComponents(u[2], u[1], u[0]);
             Vec3 finalDvOrb = OrbitMath.KspNodeToOrbitalDeltaV(finalPre.Position, finalPre.Velocity, finalComp);
+
+            if (firstLegHasDsm)
+            {
+                var dsmProp = PropagateFromParkingOrbit(bodies, plan.ParentStarName, originName, parkingOrbit, u[3], finalDvOrb,
+                    new string[0], new double[0]);
+                verification.Converged = dsmProp.EscapedOrigin && curErr < 2.0e8;
+                verification.SoiExitUt = dsmProp.SoiExitUt;
+                verification.HeliocentricExitPos = dsmProp.HelioExitPos;
+                verification.HeliocentricExitVel = dsmProp.HelioExitVel;
+                verification.FinalClosestApproachMeters = curErr;
+                verification.FinalArrivalUt = leg0.DsmUt;
+                verification.RefinedEjectionNode = new ManeuverPlan
+                {
+                    Ut = u[3],
+                    Components = finalComp,
+                    OrbitalDeltaV = finalDvOrb,
+                    Label = "Finite-SOI DSM-Targeted Ejection"
+                };
+                verification.StatusMessage = verification.Converged
+                    ? $"DSM-aware ejection verified: hits Leg 1 DSM point (err {curErr / 1000.0:F0} km). Burn ~{leg0.DsmMagnitude:F0} m/s DSM in Tab 4!"
+                    : $"DSM-point miss: {curErr / 1000.0:F0} km (adjust in Tab 4 before DSM)";
+                return verification;
+            }
 
             var fullProp = PropagateFromParkingOrbit(bodies, plan.ParentStarName, originName, parkingOrbit, u[3], finalDvOrb,
                 targetsAfterOrigin, nominalArrivals);

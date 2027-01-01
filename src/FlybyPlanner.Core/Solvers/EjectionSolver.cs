@@ -147,7 +147,9 @@ namespace FlybyPlanner.Core.Solvers
             int clampedSkip = System.Math.Max(0, skipOrbits);
             double tStart = currentUt + System.Math.Max(30.0, leadTimeSeconds) + clampedSkip * period;
             double tEnd = tStart + 1.15 * period;
-            double safeR = origin.SafePeriapsisRadius;
+            // Safe ejection periapsis: stay above the atmosphere (or surface), never stricter than the vessel's own parking periapsis!
+            double atmoClearR = origin.Radius + (origin.HasAtmosphere ? origin.AtmosphereDepth + 5000.0 : 15000.0);
+            double safeR = System.Math.Min(atmoClearR, liveParkingOrbit.PeriapsisRadius - 2000.0);
 
             // Coarse scan across 1.15 orbits to find global minimum |dV| burn time
             int samples = 144;
@@ -180,7 +182,7 @@ namespace FlybyPlanner.Core.Solvers
                 return res;
             }
 
-            // Golden-section polish around bestUt
+            // Golden-section polish around bestUt (tracking best valid solution so an invalid boundary never zeroes vPost)
             double dtStep = (tEnd - tStart) / samples;
             double a = System.Math.Max(tStart, bestUt - 2.0 * dtStep);
             double b = System.Math.Min(tEnd, bestUt + 2.0 * dtStep);
@@ -193,7 +195,14 @@ namespace FlybyPlanner.Core.Solvers
                 double rp;
                 if (!SolveHyperbolicVelocityAtPosition(st.Position, st.Velocity, targetVInf, origin.Mu, safeR, out vp, out rp))
                     return 1e12;
-                return (vp - st.Velocity).Magnitude;
+                double dv = (vp - st.Velocity).Magnitude;
+                if (dv < bestDv)
+                {
+                    bestDv = dv;
+                    bestUt = t;
+                    bestDvVec = vp - st.Velocity;
+                }
+                return dv;
             }
 
             double c = b - invPhi * (b - a);
@@ -218,12 +227,8 @@ namespace FlybyPlanner.Core.Solvers
                 if (b - a < 0.25) break;
             }
 
-            bestUt = 0.5 * (a + b);
+            EvalDv(0.5 * (a + b));
             StateVector bestState = OrbitMath.ElementsToState(liveParkingOrbit, origin.Mu, bestUt);
-            Vec3 bestVPost;
-            double bestRp;
-            SolveHyperbolicVelocityAtPosition(bestState.Position, bestState.Velocity, targetVInf, origin.Mu, safeR, out bestVPost, out bestRp);
-            bestDvVec = bestVPost - bestState.Velocity;
 
             var analyticalNode = new ManeuverPlan
             {

@@ -61,20 +61,62 @@ namespace FlybyPlanner.Core.Solvers
             Action<List<string>> addSeq = seq =>
             {
                 if (seq == null || seq.Count < 2) return;
-                // Avoid direct same-body hop right at the destination (e.g., Pluto -> Pluto)
+                // Avoid direct same-body hop at the destination unless it's an intentional intermediate resonant assist
                 if (seq[seq.Count - 2] == seq[seq.Count - 1]) return;
                 string key = string.Join(">", seq);
                 if (seen.Add(key)) sequences.Add(seq);
             };
 
-            // Always include direct baseline first
-            addSeq(new List<string> { originName, targetName });
             if (maxFlybys <= 0 || !bodies.ContainsKey(originName) || !bodies.ContainsKey(targetName))
+            {
+                if (originName != targetName) addSeq(new List<string> { originName, targetName });
                 return sequences;
+            }
 
             double rOrigin = bodies[originName].Orbit.SemiMajorAxis;
             double rTarget = bodies[targetName].Orbit.SemiMajorAxis;
             double muOrigin = bodies[originName].Mu;
+
+            // --- FREE-RETURN / ROUND-TRIP MODE (Origin == Target, e.g. Earth -> Venus -> Earth, Earth -> Mars -> Earth) ---
+            if (originName == targetName)
+            {
+                var neighbors = bodies.Values
+                    .Where(b => b.HasOrbit && b.ParentName == starName && b.Name != originName)
+                    .OrderBy(b => System.Math.Abs(System.Math.Log(b.Orbit.SemiMajorAxis / rOrigin)))
+                    .Take(5) // Closest inner & outer planets (e.g., Venus, Mars, Mercury, Ceres, Jupiter)
+                    .ToList();
+
+                // 1-flyby free-returns (e.g., E -> Venus -> E, E -> Mars -> E)
+                foreach (var n in neighbors)
+                {
+                    addSeq(new List<string> { originName, n.Name, originName });
+                }
+
+                // 2-flyby free-returns (e.g., NASA Manned Venus-Mars: E -> Venus -> Mars -> E, E -> Mars -> Venus -> E)
+                if (maxFlybys >= 2)
+                {
+                    var top3 = neighbors.Take(3).ToList();
+                    foreach (var a in top3)
+                    {
+                        foreach (var b in top3)
+                        {
+                            addSeq(new List<string> { originName, a.Name, b.Name, originName });
+                        }
+                    }
+                }
+
+                // 3-flyby free-returns
+                if (maxFlybys >= 3 && neighbors.Count >= 2)
+                {
+                    addSeq(new List<string> { originName, neighbors[0].Name, neighbors[1].Name, neighbors[0].Name, originName });
+                    addSeq(new List<string> { originName, neighbors[0].Name, originName, neighbors[1].Name, originName });
+                }
+
+                return sequences.Take(16).ToList();
+            }
+
+            // Always include direct baseline first for point-to-point transfers
+            addSeq(new List<string> { originName, targetName });
 
             // Collect planets orbiting the same star with enough gravity to actually give a useful swing-by
             // (filters out tiny asteroids/dwarf planets like Ceres/Vesta/Pluto as intermediate slingshots)
@@ -256,7 +298,7 @@ namespace FlybyPlanner.Core.Solvers
                         double score = plan.TotalMissionDv;
                         if (req.BallisticOnly && !isBallistic)
                         {
-                            score += 5000.0 + 3.0 * plan.TotalFlybyAndDsmDv;
+                            score += 5000.0 + 3.0 * plan.TotalFlybyDv;
                         }
                         // Slight preference for shorter flight time when dV is tied (~5 m/s per extra year)
                         score += 5.0 * (plan.TotalTimeOfFlight / (365.25 * 86400.0));

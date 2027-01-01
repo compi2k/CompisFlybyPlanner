@@ -30,13 +30,13 @@ Copy-Item -Force (Join-Path $root "src\FlybyPlanner.Core\bin\$Configuration\Flyb
 Copy-Item -Force (Join-Path $root "src\FlybyPlanner.KSP\bin\$Configuration\CompisFlybyPlanner.dll") $pluginDir
 Copy-Item -Force (Join-Path $root 'LICENSE') $modRoot
 
-Write-Host "`nPackaged Compi's Flyby Planner v1.0 to: $modRoot" -ForegroundColor Green
-Write-Host "Copy 'GameData\CompisFlybyPlanner' into your KSP GameData directory (and remove any old 'GameData\FlybyPlanner' folder)." -ForegroundColor Green
+Write-Host "`nPackaged Compi's Flyby Planner v1.1 to: $modRoot" -ForegroundColor Green
+Write-Host "Copy 'GameData\CompisFlybyPlanner' into your KSP GameData directory." -ForegroundColor Green
 
 if ($PackageZip) {
     $releaseDir = Join-Path $root 'release'
     New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
-    $zipPath = Join-Path $releaseDir 'CompisFlybyPlanner-v1.0.0.zip'
+    $zipPath = Join-Path $releaseDir 'CompisFlybyPlanner-v1.1.0.zip'
     if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
     Compress-Archive -Path (Join-Path $root 'GameData') -DestinationPath $zipPath
     Write-Host "Created CKAN/GitHub release archive: $zipPath" -ForegroundColor Cyan

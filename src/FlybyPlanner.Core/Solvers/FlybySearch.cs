@@ -77,12 +77,22 @@ namespace FlybyPlanner.Core.Solvers
         /// </summary>
         public static double ComputeArrivalCaptureDv(BodyData body, double capturePeMeters, double captureEcc, double vInf, ArrivalMode mode)
         {
-            if (mode == ArrivalMode.Flyby) return 0.0;
+            if (mode == ArrivalMode.Flyby || mode == ArrivalMode.Reentry) return 0.0;
             double rp = body.Radius + capturePeMeters;
             double vHypPe = System.Math.Sqrt(vInf * vInf + 2.0 * body.Mu / rp);
             double ecc = (mode == ArrivalMode.CaptureCircular) ? 0.0 : OrbitMath.Clamp(captureEcc, 0.0, 0.98);
             double vTargetPe = System.Math.Sqrt((body.Mu / rp) * (1.0 + ecc));
             return System.Math.Max(0.0, vHypPe - vTargetPe);
+        }
+
+        /// <summary>
+        /// Compute speed at atmospheric entry interface (120 km or atmosphere top) for aerobraking / free-return evaluation.
+        /// </summary>
+        public static double ComputeEntryInterfaceSpeed(BodyData body, double vInf)
+        {
+            double eiAlt = body.HasAtmosphere ? System.Math.Min(120000.0, body.AtmosphereDepth * 0.9) : 0.0;
+            double rEi = body.Radius + eiAlt;
+            return System.Math.Sqrt(vInf * vInf + 2.0 * body.Mu / rEi);
         }
 
         /// <summary>
@@ -247,7 +257,8 @@ namespace FlybyPlanner.Core.Solvers
 
             bool useDsm = settings.AllowDeepSpaceManeuver && timesAndDsm.Length >= 1 + numLegs + 4 * numLegs;
 
-            double totalFlybyDsmDv = 0.0;
+            double totalFlybyDv = 0.0;
+            double totalDsmDv = 0.0;
             Vec3 prevArrivalVel = Vec3.Zero;
 
             for (int leg = 0; leg < numLegs; leg++)
@@ -330,7 +341,7 @@ namespace FlybyPlanner.Core.Solvers
                     dsmUt = tDep + dt1;
                     dsmDv = vAfterDsm - dsmState.Velocity;
                     vArrHelio = vArr2;
-                    totalFlybyDsmDv += dsmDv.Magnitude;
+                    totalDsmDv += dsmDv.Magnitude;
                 }
 
                 // Departure or Flyby cost
@@ -350,7 +361,7 @@ namespace FlybyPlanner.Core.Solvers
                     Vec3 vInfOut = vDepHelio - bodyStates[leg].Velocity;
                     var fb = SolveFlybyMatch(bodyObjs[leg], tDep, vInfIn, vInfOut);
                     plan.Flybys.Add(fb);
-                    totalFlybyDsmDv += fb.PoweredFlybyDv;
+                    totalFlybyDv += fb.PoweredFlybyDv;
                 }
 
                 plan.Legs.Add(new TransferLegInfo
@@ -371,14 +382,19 @@ namespace FlybyPlanner.Core.Solvers
                 prevArrivalVel = vArrHelio;
             }
 
-            // Arrival capture cost at final body
+            // Arrival capture & re-entry metrics at final body
             Vec3 finalVInf = prevArrivalVel - bodyStates[numLegs].Velocity;
-            plan.TotalFlybyAndDsmDv = totalFlybyDsmDv;
+            double finalVInfMag = finalVInf.Magnitude;
+            plan.TotalFlybyDv = totalFlybyDv;
+            plan.TotalDsmDv = totalDsmDv;
+            plan.TotalFlybyAndDsmDv = totalFlybyDv + totalDsmDv;
+            plan.ArrivalVInfinity = finalVInfMag;
+            plan.EntryInterfaceSpeedMs = ComputeEntryInterfaceSpeed(bodyObjs[numLegs], finalVInfMag);
             plan.ArrivalCaptureDv = ComputeArrivalCaptureDv(
                 bodyObjs[numLegs],
                 settings.TargetCapturePeriapsisMeters,
                 settings.TargetCaptureEccentricity,
-                finalVInf.Magnitude,
+                finalVInfMag,
                 settings.ArrivalMode);
 
             return plan;
@@ -701,8 +717,9 @@ namespace FlybyPlanner.Core.Solvers
             double dv = plan.TotalMissionDv;
             if (double.IsNaN(dv) || double.IsInfinity(dv)) return double.PositiveInfinity;
 
-            // In BallisticOnly mode, heavily penalize any powered flyby burn (> 10 m/s)
-            // so the optimizer hunts strictly for pure unpowered (0 m/s) gravity assists!
+            // BallisticOnly strictly penalizes powered *flyby* burns at planets (fb.PoweredFlybyDv),
+            // while allowing intentional Deep Space Maneuvers (TotalDsmDv) at normal 1:1 dV weight!
+            // That lets Juno (dV-EGA) & Cassini (VVEJGA) run with BallisticOnly + DSM simultaneously!
             double flybyWeight = settings.BallisticOnly ? 12.0 : 1.35;
             double flybyPenalty = 0.0;
             if (settings.BallisticOnly)
@@ -715,6 +732,20 @@ namespace FlybyPlanner.Core.Solvers
                     }
                 }
             }
+
+            double reentryPenalty = 0.0;
+            if (settings.ArrivalMode == ArrivalMode.Reentry && plan.BodySequence.Count >= 2)
+            {
+                BodyData dest = bodies[plan.BodySequence[plan.BodySequence.Count - 1]];
+                double vEsc = System.Math.Sqrt(2.0 * dest.Mu / dest.Radius);
+                // Penalize extreme hyperbolic entry speeds (above ~1.12 * vEsc, e.g. > 12.5 km/s at Earth)
+                double hotThreshold = 1.12 * vEsc;
+                if (plan.EntryInterfaceSpeedMs > hotThreshold)
+                {
+                    reentryPenalty = 0.75 * (plan.EntryInterfaceSpeedMs - hotThreshold);
+                }
+            }
+
             double tofPenalty = 0.0;
             if (settings.MaxTotalTofYears > 0.0)
             {
@@ -724,7 +755,7 @@ namespace FlybyPlanner.Core.Solvers
                     tofPenalty = 1500.0 * (tofYears - settings.MaxTotalTofYears);
                 }
             }
-            return plan.EjectionDv + flybyWeight * plan.TotalFlybyAndDsmDv + flybyPenalty + tofPenalty + plan.ArrivalCaptureDv;
+            return plan.EjectionDv + flybyWeight * plan.TotalFlybyDv + plan.TotalDsmDv + flybyPenalty + reentryPenalty + tofPenalty + plan.ArrivalCaptureDv;
         }
 
         private static void LocalPatternPolish(

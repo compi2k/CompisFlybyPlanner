@@ -7,7 +7,8 @@ namespace FlybyPlanner.Core.Models
     {
         Flyby,
         CaptureCircular,
-        CaptureElliptic
+        CaptureElliptic,
+        Reentry
     }
 
     public class FlybyEncounterInfo
@@ -94,8 +95,12 @@ namespace FlybyPlanner.Core.Models
         public double DepartureUt;
         public double TotalTimeOfFlight;
         public double EjectionDv;
+        public double TotalFlybyDv;
+        public double TotalDsmDv;
         public double TotalFlybyAndDsmDv;
         public double ArrivalCaptureDv;
+        public double ArrivalVInfinity;
+        public double EntryInterfaceSpeedMs; // Speed at atmospheric entry interface (e.g. 120 km at Earth)
         public double TotalMissionDv => EjectionDv + TotalFlybyAndDsmDv + ArrivalCaptureDv;
 
         public double C3Km2S2;

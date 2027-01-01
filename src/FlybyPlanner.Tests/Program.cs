@@ -41,6 +41,7 @@ namespace FlybyPlanner.Tests
             TestRssMultiFlybyVenusMarsAndMcc(bodies, sites);
             TestRssMultiFlybyJupiterSaturn(bodies, sites);
             TestAutoRouteFinderPluto(bodies);
+            TestJunoDsmAndFreeReturnReentry(bodies, sites);
 
             sw.Stop();
             Console.WriteLine($"\n=== Summary: {_passed} passed, {_failed} failed ({sw.ElapsedMilliseconds} ms) ===");
@@ -316,6 +317,75 @@ namespace FlybyPlanner.Tests
             var mccU = MccSolver.SolveHeliocentricMcc(bodies, uPlan, helio, leg0.DepartureUt + 180.0 * RssBodies.Day, activeLegIndex: 0);
             Assert(mccU.Success && mccU.PredictedNextBodyPeAltitude > bodies["Uranus"].AtmosphereDepth,
                 $"Final-leg Uranus MCC gravity-focused Pe = {mccU.PredictedNextBodyPeAltitude / 1000.0:F0} km (safe above {bodies["Uranus"].AtmosphereDepth / 1000.0:F0} km atmo)");
+        }
+
+        static void TestJunoDsmAndFreeReturnReentry(Dictionary<string, BodyData> bodies, List<LaunchSiteData> sites)
+        {
+            Console.WriteLine("\n9) Juno dV-EGA (DSM-Aware Ejection + Aphelion DSM) & Free-Return Auto-Find (Re-entry Mode)");
+
+            // A) Juno dV-EGA: Earth -> Earth -> Jupiter with BallisticOnly=true AND AllowDeepSpaceManeuver=true
+            var junoPlan = FlybySearch.SearchOptimalMission(bodies, new FlybySearchSettings
+            {
+                Sequence = new List<string> { "Earth", "Earth", "Jupiter" },
+                DepartureStartUt = 10.0 * RssBodies.Year,
+                DepartureEndUt = 13.0 * RssBodies.Year,
+                ArrivalMode = ArrivalMode.Flyby,
+                ParkingAltitudeMeters = 200000.0,
+                BallisticOnly = true,
+                AllowDeepSpaceManeuver = true,
+                PopulationSize = 110,
+                Generations = 160
+            });
+            Assert(junoPlan != null && junoPlan.Legs[0].HasDsm,
+                $"Found Juno dV-EGA: Eject={junoPlan.EjectionDv:F0} m/s, DSM={junoPlan.TotalDsmDv:F0} m/s, Flyby={junoPlan.TotalFlybyDv:F0} m/s, Total={junoPlan.TotalMissionDv:F0} m/s");
+
+            var wins = LaunchWindowSolver.ComputeLaunchWindows(bodies["Earth"], junoPlan.DepartureVInfinity, junoPlan.DepartureUt, sites);
+            var w = wins[0];
+            var junoEj = EjectionSolver.SolveFromLiveOrbit(bodies, junoPlan, w.ParkingOrbit, w.LaunchUt + 540.0, 120.0, refineFiniteSoi: true);
+            Assert(junoEj.Success && junoEj.FiniteSoiVerification != null && junoEj.FiniteSoiVerification.Converged,
+                $"DSM-aware LEO ejection converged: {junoEj.FiniteSoiVerification?.StatusMessage}");
+
+            // Simulate coasting to planned Leg 1 DSM UT and executing Tab 4 MCC at DsmUt!
+            var junoHelio = OrbitMath.StateToElements(
+                junoEj.FiniteSoiVerification.HeliocentricExitPos,
+                junoEj.FiniteSoiVerification.HeliocentricExitVel,
+                bodies["Sun"].Mu,
+                junoEj.FiniteSoiVerification.SoiExitUt);
+
+            var preDsmMcc = MccSolver.SolveHeliocentricMcc(bodies, junoPlan, junoHelio, junoEj.FiniteSoiVerification.SoiExitUt + 5.0 * RssBodies.Day, activeLegIndex: 0);
+            Assert(preDsmMcc.Success && preDsmMcc.Maneuver.TotalDeltaV < 150.0,
+                $"Early pre-DSM MCC @ +5d is tiny ({preDsmMcc.Maneuver.TotalDeltaV:F1} m/s): {preDsmMcc.StatusMessage}");
+
+            var atDsmMcc = MccSolver.SolveHeliocentricMcc(bodies, junoPlan, junoHelio, junoPlan.Legs[0].DsmUt, activeLegIndex: 0);
+            Assert(atDsmMcc.Success && atDsmMcc.Maneuver.TotalDeltaV < junoPlan.Legs[0].DsmMagnitude + 450.0,
+                $"Main Juno DSM @ planned DsmUt = {atDsmMcc.Maneuver.TotalDeltaV:F0} m/s (planned {junoPlan.Legs[0].DsmMagnitude:F0} m/s) | {atDsmMcc.StatusMessage}");
+
+            var optMcc = MccSolver.FindOptimalMccTime(bodies, junoPlan, junoHelio, junoEj.FiniteSoiVerification.SoiExitUt + 5.0 * RssBodies.Day, activeLegIndex: 0);
+            Assert(optMcc.Success && optMcc.Maneuver.TotalDeltaV <= atDsmMcc.Maneuver.TotalDeltaV + 100.0,
+                $"FindOptimalMccTime auto-discovered cheap Juno burn: {optMcc.StatusMessage}");
+
+            // B) Free-Return Auto-Find (Earth -> Earth) with ArrivalMode.Reentry (55 km Earth re-entry corridor)
+            var frRoutes = AutoRouteFinder.FindBestRoutes(bodies, new AutoRouteRequest
+            {
+                OriginBody = "Earth",
+                TargetBody = "Earth",
+                DepartureStartUt = 10.0 * RssBodies.Year,
+                DepartureEndUt = 14.0 * RssBodies.Year,
+                MaxFlybys = 2,
+                BallisticOnly = true,
+                ArrivalMode = ArrivalMode.Reentry,
+                TargetCapturePeriapsisMeters = 55000.0
+            });
+            Assert(frRoutes.Count >= 3, $"Free-Return Auto-Find discovered {frRoutes.Count} Earth->...->Earth routes");
+            var frBest = frRoutes[0];
+            Console.WriteLine($"    Best Free-Return: {string.Join(" -> ", frBest.Sequence)} | Eject={frBest.Plan.EjectionDv:F0} m/s | Flyby={frBest.Plan.TotalFlybyDv:F0} m/s | Entry={frBest.Plan.EntryInterfaceSpeedMs / 1000.0:F2} km/s");
+
+            // Test final-leg Re-entry MCC hitting 55 km atmospheric corridor at Earth!
+            var lastLeg = frBest.Plan.Legs[frBest.Plan.Legs.Count - 1];
+            var returnHelio = OrbitMath.StateToElements(lastLeg.DeparturePos, lastLeg.DepartureVel, bodies["Sun"].Mu, lastLeg.DepartureUt);
+            var reentryMcc = MccSolver.SolveHeliocentricMcc(bodies, frBest.Plan, returnHelio, lastLeg.DepartureUt + 0.5 * lastLeg.TimeOfFlight, activeLegIndex: frBest.Plan.Legs.Count - 1);
+            Assert(reentryMcc.Success && System.Math.Abs(reentryMcc.PredictedNextBodyPeAltitude - 55000.0) < 15000.0,
+                $"Earth Re-entry MCC hit target corridor: Pe = {reentryMcc.PredictedNextBodyPeAltitude / 1000.0:F1} km (target 55.0 km)");
         }
     }
 }

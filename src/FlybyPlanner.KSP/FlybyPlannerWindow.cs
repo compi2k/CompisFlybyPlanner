@@ -144,7 +144,7 @@ namespace FlybyPlanner.KSP
             r.y = Mathf.Clamp(r.y, 4, Mathf.Max(4, Screen.height - r.height - 4));
             PlannerSession.WindowRect = r;
 
-            PlannerSession.WindowRect = GUILayout.Window(WindowId, PlannerSession.WindowRect, DrawWindow, "Compi's Flyby Planner v1.0", HighLogic.Skin.window);
+            PlannerSession.WindowRect = GUILayout.Window(WindowId, PlannerSession.WindowRect, DrawWindow, "Compi's Flyby Planner v1.1", HighLogic.Skin.window);
 
             // Prevent clicking through our window onto VAB parts or Map View planets
             Vector2 mousePos = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
@@ -354,18 +354,28 @@ namespace FlybyPlanner.KSP
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("LEO Alt (km):", GUILayout.Width(92));
-            PlannerSession.ParkingAltKmStr = GUILayout.TextField(PlannerSession.ParkingAltKmStr, GUILayout.Width(50));
-            GUILayout.Label("Arrival:", GUILayout.Width(48));
-            if (GUILayout.Toggle(PlannerSession.ArrivalMode == ArrivalMode.Flyby, "Flyby", GUILayout.Width(58))) PlannerSession.ArrivalMode = ArrivalMode.Flyby;
-            if (GUILayout.Toggle(PlannerSession.ArrivalMode == ArrivalMode.CaptureCircular, "Capture", GUILayout.Width(68))) PlannerSession.ArrivalMode = ArrivalMode.CaptureCircular;
+            GUILayout.Label("LEO Alt (km):", GUILayout.Width(86));
+            PlannerSession.ParkingAltKmStr = GUILayout.TextField(PlannerSession.ParkingAltKmStr, GUILayout.Width(46));
+            GUILayout.Label("Arrival:", GUILayout.Width(46));
+            if (GUILayout.Toggle(PlannerSession.ArrivalMode == ArrivalMode.Flyby, "Flyby", GUILayout.Width(54))) PlannerSession.ArrivalMode = ArrivalMode.Flyby;
+            if (GUILayout.Toggle(PlannerSession.ArrivalMode == ArrivalMode.CaptureCircular, "Capture", GUILayout.Width(66)))
+            {
+                if (PlannerSession.ArrivalMode == ArrivalMode.Reentry && PlannerSession.CapturePeKmStr == "55") PlannerSession.CapturePeKmStr = "300";
+                PlannerSession.ArrivalMode = ArrivalMode.CaptureCircular;
+            }
+            if (GUILayout.Toggle(PlannerSession.ArrivalMode == ArrivalMode.Reentry, "Re-entry", GUILayout.Width(72)))
+            {
+                if (PlannerSession.ArrivalMode != ArrivalMode.Reentry && PlannerSession.CapturePeKmStr == "300")
+                    PlannerSession.CapturePeKmStr = string.Equals(KspBridge.HomeBodyName, "Earth", StringComparison.OrdinalIgnoreCase) ? "55" : "35";
+                PlannerSession.ArrivalMode = ArrivalMode.Reentry;
+            }
             if (PlannerSession.ArrivalMode != ArrivalMode.Flyby)
             {
-                GUILayout.Label("Pe(km):", GUILayout.Width(48));
-                PlannerSession.CapturePeKmStr = GUILayout.TextField(PlannerSession.CapturePeKmStr, GUILayout.Width(48));
+                GUILayout.Label(PlannerSession.ArrivalMode == ArrivalMode.Reentry ? "Entry Pe:" : "Cap Pe:", GUILayout.Width(56));
+                PlannerSession.CapturePeKmStr = GUILayout.TextField(PlannerSession.CapturePeKmStr, GUILayout.Width(42));
             }
-            PlannerSession.BallisticOnly = GUILayout.Toggle(PlannerSession.BallisticOnly, "Ballistic Only", GUILayout.Width(105));
-            PlannerSession.AllowDsm = GUILayout.Toggle(PlannerSession.AllowDsm, "DSM", GUILayout.Width(52));
+            PlannerSession.BallisticOnly = GUILayout.Toggle(PlannerSession.BallisticOnly, "Ballistic", GUILayout.Width(74));
+            PlannerSession.AllowDsm = GUILayout.Toggle(PlannerSession.AllowDsm, "DSM", GUILayout.Width(50));
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
 
@@ -379,7 +389,10 @@ namespace FlybyPlanner.KSP
             GUI.enabled = !_isBusy;
             string originLbl = _planets[_sequenceIndices[0]];
             string targetLbl = _planets[_sequenceIndices[_sequenceIndices.Count - 1]];
-            if (GUILayout.Button($"Auto-Find Best Flybys ({originLbl} -> {targetLbl})", GUILayout.Height(28)))
+            string autoLabel = (originLbl == targetLbl)
+                ? $"Auto-Find Free-Return ({originLbl} -> ... -> {targetLbl})"
+                : $"Auto-Find Best Flybys ({originLbl} -> {targetLbl})";
+            if (GUILayout.Button(autoLabel, GUILayout.Height(28)))
             {
                 StartAutoRouteSearch();
             }
@@ -443,8 +456,13 @@ namespace FlybyPlanner.KSP
 
                 GUILayout.Label($"Departure: {KspBridge.FormatDateRss(activePlan.DepartureUt)} ({KspBridge.FormatCountdown(activePlan.DepartureUt - KspBridge.CurrentUt)})");
                 GUILayout.Label($"Total TOF: {activePlan.TotalTimeOfFlight / 86400.0:F1} days ({activePlan.TotalTimeOfFlight / (365.25 * 86400.0):F2} yr)");
-                GUILayout.Label($"Ejection dV: {activePlan.EjectionDv:F1} m/s | Flyby/DSM dV: {activePlan.TotalFlybyAndDsmDv:F1} m/s | Capture: {activePlan.ArrivalCaptureDv:F1} m/s", _boldLabel);
+                GUILayout.Label($"Ejection: {activePlan.EjectionDv:F1} m/s | Flyby: {activePlan.TotalFlybyDv:F0} m/s | DSM: {activePlan.TotalDsmDv:F0} m/s | Capture: {activePlan.ArrivalCaptureDv:F0} m/s", _boldLabel);
                 GUILayout.Label($"Total dV: {activePlan.TotalMissionDv:F1} m/s | C3: {activePlan.C3Km2S2:F2} km2/s2 | DLA: {activePlan.DlaDeg:+0.00;-0.00}° | RLA: {activePlan.RlaDeg:F1}°");
+                if (activePlan.EntryInterfaceSpeedMs > 100.0)
+                {
+                    string destName = activePlan.BodySequence[activePlan.BodySequence.Count - 1];
+                    GUILayout.Label($"Arrival at {destName}: v_inf = {activePlan.ArrivalVInfinity / 1000.0:F2} km/s | Entry Interface Speed = {activePlan.EntryInterfaceSpeedMs / 1000.0:F2} km/s");
+                }
 
                 GUILayout.Space(4);
                 for (int i = 0; i < activePlan.Legs.Count; i++)
@@ -843,20 +861,51 @@ namespace FlybyPlanner.KSP
             if (GUILayout.Button("+1h", GUILayout.Width(40))) PlannerSession.MccLeadHoursStr = "1";
             if (GUILayout.Button("+1d", GUILayout.Width(40))) PlannerSession.MccLeadHoursStr = "24";
             if (GUILayout.Button("+5d", GUILayout.Width(40))) PlannerSession.MccLeadHoursStr = "120";
+            if (leg.HasDsm && leg.DsmMagnitude > 1.0 && leg.DsmUt > KspBridge.CurrentUt + 120.0)
+            {
+                if (GUILayout.Button("At Planned DSM", GUILayout.Width(120)))
+                {
+                    double hrsToDsm = (leg.DsmUt - KspBridge.CurrentUt) / 3600.0;
+                    PlannerSession.MccLeadHoursStr = hrsToDsm.ToString("F2", CultureInfo.InvariantCulture);
+                }
+            }
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
+
+            if (leg.HasDsm && leg.DsmMagnitude > 1.0)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label($"Planned DSM: ~{leg.DsmMagnitude:F0} m/s @ {KspBridge.FormatDateRss(leg.DsmUt)} ({KspBridge.FormatCountdown(leg.DsmUt - KspBridge.CurrentUt)})", _boldLabel);
+                if (leg.DsmUt > KspBridge.CurrentUt + 3600.0 && GUILayout.Button("Warp to DSM (-1h)", GUILayout.Width(135)))
+                {
+                    string wMsg;
+                    KspBridge.WarpTo(leg.DsmUt, 3600.0, out wMsg);
+                    PlannerSession.StatusMessage = wMsg;
+                }
+                GUILayout.EndHorizontal();
+            }
 
             if (PlannerSession.MccLegIndex < activePlan.Flybys.Count)
             {
                 var fb = activePlan.Flybys[PlannerSession.MccLegIndex];
                 GUILayout.Label($"Target Flyby Keyhole at {fb.BodyName}: Pe = {fb.PeriapsisAltitude / 1000.0:F0} km | Inc = {fb.FlybyInclinationDeg:F1}°");
             }
+            else if (activePlan.ArrivalMode == ArrivalMode.Reentry)
+            {
+                GUILayout.Label($"Target Re-entry Corridor at {leg.ToBody}: Pe = {activePlan.TargetCapturePeriapsisMeters / 1000.0:F0} km (Entry Speed ~{activePlan.EntryInterfaceSpeedMs / 1000.0:F2} km/s)");
+            }
 
             GUI.enabled = !_isBusy && inFlight && refBody == activePlan.ParentStarName;
-            if (GUILayout.Button("Compute MCC Through Finite-SOI Gravity Assist", GUILayout.Height(30)))
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Compute MCC at Selected Time", GUILayout.Height(30)))
             {
                 StartMccSolve(liveOrbit, ut);
             }
+            if (GUILayout.Button("Find Cheapest MCC Time", GUILayout.Height(30), GUILayout.Width(195)))
+            {
+                StartOptimalMccSearch(liveOrbit, ut);
+            }
+            GUILayout.EndHorizontal();
             GUI.enabled = true;
             GUILayout.EndVertical();
 
@@ -909,18 +958,14 @@ namespace FlybyPlanner.KSP
             _bodies = KspBridge.SnapshotBodies(out _starName, out _planets);
             string originName = _planets[_sequenceIndices[0]];
             string targetName = _planets[_sequenceIndices[_sequenceIndices.Count - 1]];
-            if (originName == targetName)
-            {
-                PlannerSession.StatusMessage = "Pick a Target planet different from Origin first.";
-                return;
-            }
+            bool isFreeReturn = (originName == targetName);
             _launchSites = KspBridge.SnapshotLaunchSites(originName);
 
             double secDay = KspBridge.SecondsPerCalendarDay;
             double depOffsetDays = ParseDouble(PlannerSession.DepOffsetDaysStr, 30.0);
             double spanDays = System.Math.Max(30.0, ParseDouble(PlannerSession.SearchSpanDaysStr, 900.0));
             double parkAlt = System.Math.Max(50.0, ParseDouble(PlannerSession.ParkingAltKmStr, 200.0)) * 1000.0;
-            double capPe = System.Math.Max(50.0, ParseDouble(PlannerSession.CapturePeKmStr, 300.0)) * 1000.0;
+            double capPe = System.Math.Max(15.0, ParseDouble(PlannerSession.CapturePeKmStr, 300.0)) * 1000.0;
 
             double nowUt = KspBridge.CurrentUt;
             var req = new AutoRouteRequest
@@ -943,7 +988,11 @@ namespace FlybyPlanner.KSP
             var sitesSnap = new List<LaunchSiteData>(_launchSites);
             var lwSettings = BuildLaunchSettings(parkAlt);
 
-            RunBackground($"Auto-finding ballistic flybys {originName} -> {targetName}...", (ct) =>
+            string busyLabel = isFreeReturn
+                ? $"Auto-finding free-return flybys ({originName} -> ... -> {targetName})..."
+                : $"Auto-finding ballistic flybys {originName} -> {targetName}...";
+
+            RunBackground(busyLabel, (ct) =>
             {
                 var routes = AutoRouteFinder.FindBestRoutes(bodiesSnap, req, (p, msg) =>
                 {
@@ -1033,7 +1082,7 @@ namespace FlybyPlanner.KSP
             double depOffsetDays = ParseDouble(PlannerSession.DepOffsetDaysStr, 30.0);
             double spanDays = System.Math.Max(10.0, ParseDouble(PlannerSession.SearchSpanDaysStr, 900.0));
             double parkAlt = System.Math.Max(50.0, ParseDouble(PlannerSession.ParkingAltKmStr, 200.0)) * 1000.0;
-            double capPe = System.Math.Max(50.0, ParseDouble(PlannerSession.CapturePeKmStr, 300.0)) * 1000.0;
+            double capPe = System.Math.Max(15.0, ParseDouble(PlannerSession.CapturePeKmStr, 300.0)) * 1000.0;
 
             var seq = new List<string>();
             foreach (int idx in _sequenceIndices) seq.Add(_planets[idx]);
@@ -1137,6 +1186,28 @@ namespace FlybyPlanner.KSP
                 {
                     PlannerSession.LiveMccResult = res;
                     PlannerSession.StatusMessage = res.StatusMessage;
+                });
+            });
+        }
+
+        private void StartOptimalMccSearch(KeplerElements liveOrbit, double ut)
+        {
+            int legIdx = PlannerSession.MccLegIndex;
+            var bodiesSnap = _bodies;
+            var planSnap = PlannerSession.ActivePlan;
+
+            RunBackground("Scanning transfer leg for cheapest MCC time...", (ct) =>
+            {
+                var res = MccSolver.FindOptimalMccTime(bodiesSnap, planSnap, liveOrbit, ut, legIdx);
+                PostToMainThread(() =>
+                {
+                    PlannerSession.LiveMccResult = res;
+                    if (res != null && res.Maneuver != null)
+                    {
+                        double hrs = System.Math.Max(0.1, (res.Maneuver.Ut - ut) / 3600.0);
+                        PlannerSession.MccLeadHoursStr = hrs.ToString("F1", CultureInfo.InvariantCulture);
+                    }
+                    PlannerSession.StatusMessage = res != null ? res.StatusMessage : "MCC time scan failed.";
                 });
             });
         }

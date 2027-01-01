@@ -39,10 +39,10 @@ Knowing firsthand what KSP and existing mods were missing, I built **Compi's Fly
 
 | Tab | What You Get |
 | :--- | :--- |
-| **1. Mission Search** | **Auto-Find Best Flybys** (1–3 gravity assists ranked in parallel vs. Direct, with **Ballistic Only** 0 m/s flyby mode & **Max TOF** cap), manual sequence builder, optional DSMs, **clickable Porkchop Plot**, top-down **Trajectory Map**, and **Saved Mission Bookmarks** across scenes & KCT simulations. |
+| **1. Mission Search** | **Auto-Find Best Flybys** (1–3 gravity assists ranked in parallel vs. Direct, plus **Free-Return** mode when `Origin == Target`, **Ballistic** 0 m/s flyby mode, **Re-entry** mode with entry speed readout & **Max TOF** cap), manual sequence builder, optional DSMs (Juno ΔV-EGA / Cassini), **clickable Porkchop Plot**, top-down **Trajectory Map**, and **Saved Mission Bookmarks** across scenes & KCT simulations. |
 | **2. Launch & PVG** | Automatically reads your **KSCSwitcher / RP-1** launch sites, ranks pads & daily windows by Earth-rotation bonus and short boiloff-friendly LEO coast time, and gives exact **Launch UT**, **Target Inclination**, **Target LAN**, **Launch Azimuth**, **Warp to Launch**, and **1-click Send Inc & LAN to MechJeb PVG**. |
-| **3. LEO Ejection** | Reads your vessel's **actual live parking orbit** after SECO (absorbing ascent duration, eccentricity, and minor plane errors), refines the burn through KSP's **finite-SOI patched conics**, warns if you clip the **Moon's SOI** (with a 1-click **Shift +1 Orbit** dodge), and creates the **Maneuver Node** directly in KSP. |
-| **4. Live MCC** | Auto-detects your active interplanetary leg in solar orbit and computes a small 3D **Mid-Course Correction** directly through the flyby planet's finite SOI (and gravity-focused capture periapsis on final arrival), dropping the MCC node in one click. |
+| **3. LEO Ejection** | Reads your vessel's **actual live parking orbit** after SECO (absorbing ascent duration, eccentricity, and minor plane errors), refines the burn through KSP's **finite-SOI patched conics** (including DSM-aware ejection for Juno-style routes), warns if you clip the **Moon's SOI** (with a 1-click **Shift +1 Orbit** dodge), and creates the **Maneuver Node** directly in KSP. |
+| **4. Live MCC** | Auto-detects your active interplanetary leg in solar orbit, includes **Find Cheapest MCC Time** and 1-click **At Planned DSM**, supports multi-rev resonant orbits, enforces safe flyby periapsis margins, targets atmospheric re-entry corridors in **Re-entry** mode, and drops the MCC node in one click. |
 
 ---
 

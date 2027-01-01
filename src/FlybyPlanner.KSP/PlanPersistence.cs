@@ -263,8 +263,12 @@ namespace FlybyPlanner.KSP
             pNode.AddValue("depUt", plan.DepartureUt.ToString("R", CultureInfo.InvariantCulture));
             pNode.AddValue("totalTof", plan.TotalTimeOfFlight.ToString("R", CultureInfo.InvariantCulture));
             pNode.AddValue("ejDv", plan.EjectionDv.ToString("R", CultureInfo.InvariantCulture));
+            pNode.AddValue("flybyOnlyDv", plan.TotalFlybyDv.ToString("R", CultureInfo.InvariantCulture));
+            pNode.AddValue("dsmOnlyDv", plan.TotalDsmDv.ToString("R", CultureInfo.InvariantCulture));
             pNode.AddValue("fbDv", plan.TotalFlybyAndDsmDv.ToString("R", CultureInfo.InvariantCulture));
             pNode.AddValue("arrDv", plan.ArrivalCaptureDv.ToString("R", CultureInfo.InvariantCulture));
+            pNode.AddValue("arrVInf", plan.ArrivalVInfinity.ToString("R", CultureInfo.InvariantCulture));
+            pNode.AddValue("entrySpd", plan.EntryInterfaceSpeedMs.ToString("R", CultureInfo.InvariantCulture));
             pNode.AddValue("c3", plan.C3Km2S2.ToString("R", CultureInfo.InvariantCulture));
             pNode.AddValue("dla", plan.DlaDeg.ToString("R", CultureInfo.InvariantCulture));
             pNode.AddValue("rla", plan.RlaDeg.ToString("R", CultureInfo.InvariantCulture));
@@ -328,8 +332,12 @@ namespace FlybyPlanner.KSP
                     DepartureUt = ReadDouble(pNode, "depUt", 0.0),
                     TotalTimeOfFlight = ReadDouble(pNode, "totalTof", 0.0),
                     EjectionDv = ReadDouble(pNode, "ejDv", 0.0),
+                    TotalFlybyDv = ReadDouble(pNode, "flybyOnlyDv", 0.0),
+                    TotalDsmDv = ReadDouble(pNode, "dsmOnlyDv", 0.0),
                     TotalFlybyAndDsmDv = ReadDouble(pNode, "fbDv", 0.0),
                     ArrivalCaptureDv = ReadDouble(pNode, "arrDv", 0.0),
+                    ArrivalVInfinity = ReadDouble(pNode, "arrVInf", 0.0),
+                    EntryInterfaceSpeedMs = ReadDouble(pNode, "entrySpd", 0.0),
                     C3Km2S2 = ReadDouble(pNode, "c3", 0.0),
                     DlaDeg = ReadDouble(pNode, "dla", 0.0),
                     RlaDeg = ReadDouble(pNode, "rla", 0.0),
